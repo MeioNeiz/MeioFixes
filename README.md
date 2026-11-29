@@ -24,7 +24,7 @@ fix changes nothing unless the error would happen.
 ![Auction house results, the mouse on a result still loading: before, a Lua error; with Meio
 Fixes, nothing happens](docs/browse.png)
 
-No settings. New extras start off.
+No settings.
 
 ## Install
 
