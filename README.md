@@ -24,7 +24,7 @@ fix changes nothing unless the error would happen.
 ![Auction house results, the mouse on a result still loading: before, a Lua error; with Meio
 Fixes, nothing happens](docs/browse.png)
 
-No settings.
+No settings. `/meiofixes` shows how many errors each fix stopped, this session and in all.
 
 ## Install
 

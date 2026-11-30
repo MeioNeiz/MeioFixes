@@ -1,3 +1,20 @@
+local ADDON = ...
+
+-- Errors stopped, per fix: this session and in all (MeioFixesDB). Shown by /meiofixes so the
+-- fixes can be seen working; nothing else reads them.
+local FIXES = {
+	{ key = "ahClick", label = "clicking an auction before it loads" },
+	{ key = "deposit", label = "posting a trade good with no deposit" },
+	{ key = "professions", label = "the profession window after a talent change" },
+}
+local session = { ahClick = 0, deposit = 0, professions = 0 }
+local db
+
+local function Stopped(key)
+	session[key] = session[key] + 1
+	if db then db[key] = (db[key] or 0) + 1 end
+end
+
 -- Profession recipe list: each row registers for RefreshCraftableCount in OnShow and again
 -- in OnHide (meant to unregister), so rows released back to the ScrollBox pool keep the
 -- callback after losing their GetElementData accessor, and the next refresh
@@ -8,17 +25,38 @@ local REFRESH_EVENT = "ProfessionsRecipeListMixin.Event.RefreshCraftableCount"
 local owner = {}
 local watched = setmetatable({}, { __mode = "k" })
 
+-- a dropped row would have errored at the next refresh: one error per refresh, as BugSack
+-- shows it
+local dropped
+
+local function registered(row)
+	for _, callbacks in pairs(EventRegistry:GetCallbackTables()) do
+		local byOwner = callbacks[REFRESH_EVENT]
+		if byOwner and byOwner[row] then return true end
+	end
+end
+
 local function onReleased(_, row)
 	C_Timer.After(0, function()
-		if not row.GetElementData then
-			EventRegistry:UnregisterCallback(REFRESH_EVENT, row)
-		end
+		if row.GetElementData then return end
+		if registered(row) then dropped = true end
+		EventRegistry:UnregisterCallback(REFRESH_EVENT, row)
 	end)
+end
+
+local function onRefresh()
+	if dropped then
+		dropped = nil
+		Stopped("professions")
+	end
 end
 
 local function watch(list)
 	local view = list and list.ScrollBox and list.ScrollBox:GetView()
 	if not view or watched[view] then return end
+	if not next(watched) then
+		EventRegistry:RegisterCallback(REFRESH_EVENT, onRefresh, owner)
+	end
 	watched[view] = true
 	view:RegisterCallback(ScrollBoxListViewMixin.Event.OnReleasedFrame, onReleased, owner)
 end
@@ -49,6 +87,7 @@ local function onRowDown(row, button)
 	if not infoMissing(row) then return end
 	guarded[row] = true
 	row:Disable()
+	Stopped("ahClick")
 end
 
 local function onRowUp(row)
@@ -85,12 +124,28 @@ end
 -- deposit, else 0, so Post goes ahead and the server decides; Blizzard's value whenever it
 -- has one. Replacing this one method taints the Post click; PostCommodity only needs the
 -- hardware event, which the click still carries (TSM posts from addon code the same way).
+-- Asked for on every post-state update: count once per item until Blizzard has a deposit.
+local depositCounted
+
+local function itemID(cf)
+	local ok, id = pcall(function() return C_Item.GetItemID(cf:GetItem()) end)
+	return ok and id or true
+end
+
 local function fixCommodityDeposit(cf)
 	if not cf or not cf.GetDepositAmount then return end
 	local blizzard = cf.GetDepositAmount
 	cf.GetDepositAmount = function(self)
 		local deposit = blizzard(self)
-		if deposit then return deposit end
+		if deposit then
+			depositCounted = nil
+			return deposit
+		end
+		local id = itemID(self)
+		if depositCounted ~= id then
+			depositCounted = id
+			Stopped("deposit")
+		end
 		local ok, asItem = pcall(C_AuctionHouse.CalculateItemDeposit, self:GetItem(),
 			self:GetDuration(), self:GetQuantity())
 		return ok and asItem or 0
@@ -117,6 +172,9 @@ f:RegisterEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
 f:SetScript("OnEvent", function(_, event, name)
 	if event ~= "ADDON_LOADED" then
 		warmItemKeys()
+	elseif name == ADDON then
+		MeioFixesDB = MeioFixesDB or {}
+		db = MeioFixesDB
 	elseif name == "Blizzard_Professions" then
 		watchProfessions()
 	elseif name == "Blizzard_AuctionHouseUI" then
@@ -125,3 +183,39 @@ f:SetScript("OnEvent", function(_, event, name)
 end)
 if C_AddOns.IsAddOnLoaded("Blizzard_Professions") then watchProfessions() end
 if C_AddOns.IsAddOnLoaded("Blizzard_AuctionHouseUI") then watchAuctionHouse() end
+
+local PREFIX = "|cffb090ffMeioFixes:|r "
+local function say(line) DEFAULT_CHAT_FRAME:AddMessage(line) end
+
+local function Help()
+	say(PREFIX .. "stops Blizzard auction house and profession window errors")
+	say("  |cffffd100/meiofixes|r - errors stopped this session and in all")
+	say("  |cffffd100/meiofixes help|r - this list")
+end
+
+local function Report()
+	local now, all = 0, 0
+	for _, fix in ipairs(FIXES) do
+		now = now + session[fix.key]
+		all = all + (db and db[fix.key] or 0)
+	end
+	say(PREFIX .. ("%d Blizzard error%s stopped this session, %d in all"):format(
+		now, now == 1 and "" or "s", all))
+	for _, fix in ipairs(FIXES) do
+		say(("  %s: %d |cff999999(%d in all)|r"):format(fix.label, session[fix.key],
+			db and db[fix.key] or 0))
+	end
+end
+
+SLASH_MEIOFIXES1 = "/meiofixes"
+SlashCmdList.MEIOFIXES = function(msg)
+	msg = strtrim(msg or ""):lower()
+	if msg == "" then
+		Report()
+	elseif msg == "help" or msg == "?" then
+		Help()
+	else
+		say(PREFIX .. ('unknown command "%s"'):format(msg))
+		Help()
+	end
+end
