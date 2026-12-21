@@ -7,7 +7,8 @@ local FIXES = {
 	{ key = "deposit", label = "posting a trade good with no deposit" },
 	{ key = "professions", label = "the profession window after a talent change" },
 }
-local session = { ahClick = 0, deposit = 0, professions = 0 }
+local SCROLL = "recipeScroll"
+local session = { ahClick = 0, deposit = 0, professions = 0, [SCROLL] = 0 }
 local db
 
 local function Stopped(key)
@@ -61,9 +62,44 @@ local function watch(list)
 	view:RegisterCallback(ScrollBoxListViewMixin.Event.OnReleasedFrame, onReleased, owner)
 end
 
+-- Recipe list during a search: Init rebuilds the list on every TRADE_SKILL_LIST_UPDATE (a
+-- craft, bags changing) and, with text in the search box, always scrolls it to the top. Same
+-- profession and same text as last time: put it back. Init's own reset fires OnScroll too, so
+-- the offset wanted is the last one from an earlier frame.
+local function keepScroll(page)
+	local list = page and page.RecipeList
+	local box = list and list.ScrollBox
+	if not (box and box.ScrollToOffset and list.SearchBox and page.Init) then return end
+	local offset, offsetAt, before = 0, 0, 0
+	box:RegisterCallback(BaseScrollBoxEvents.OnScroll, function()
+		local now = GetTime()
+		if now ~= offsetAt then before, offsetAt = offset, now end
+		offset = box:GetDerivedScrollOffset()
+	end, owner)
+
+	local lastText, lastProfession
+	hooksecurefunc(page, "Init", function(_, info)
+		local text = list.SearchBox:GetText() or ""
+		local profession = info and info.professionID
+		local same = text ~= "" and text == lastText and profession == lastProfession
+		lastText, lastProfession = text, profession
+		-- openRecipeID: Blizzard scrolled to a recipe on purpose
+		if not same or info.openRecipeID then return end
+		local wanted = offsetAt == GetTime() and before or offset
+		if wanted - box:GetDerivedScrollOffset() < 1 then return end
+		box:ScrollToOffset(wanted, ScrollBoxConstants.NoScrollInterpolation)
+		if box:GetDerivedScrollOffset() >= 1 then Stopped(SCROLL) end
+	end)
+end
+
+local professionsWatched
 local function watchProfessions()
 	local frame = ProfessionsFrame
 	if not frame then return end
+	if not professionsWatched then
+		professionsWatched = true
+		keepScroll(frame.CraftingPage)
+	end
 	watch(frame.CraftingPage and frame.CraftingPage.RecipeList)
 	local browse = frame.OrdersPage and frame.OrdersPage.BrowseFrame
 	watch(browse and browse.RecipeList)
@@ -188,8 +224,8 @@ local PREFIX = "|cffb090ffMeioFixes:|r "
 local function say(line) DEFAULT_CHAT_FRAME:AddMessage(line) end
 
 local function Help()
-	say(PREFIX .. "stops Blizzard auction house and profession window errors")
-	say("  |cffffd100/meiofixes|r - errors stopped this session and in all")
+	say(PREFIX .. "stops Blizzard auction house and profession window bugs")
+	say("  |cffffd100/meiofixes|r - what each fix stopped, this session and in all")
 	say("  |cffffd100/meiofixes help|r - this list")
 end
 
@@ -205,6 +241,8 @@ local function Report()
 		say(("  %s: %d |cff999999(%d in all)|r"):format(fix.label, session[fix.key],
 			db and db[fix.key] or 0))
 	end
+	say(("  Recipe list kept in place during a search: %d |cff999999(%d in all)|r"):format(
+		session[SCROLL], db and db[SCROLL] or 0))
 end
 
 SLASH_MEIOFIXES1 = "/meiofixes"

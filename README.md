@@ -10,9 +10,12 @@ nothing is posted; with MeioFixes, "Auction created."](docs/before-after.png)
 
 ## What it does
 
-Fixes bugs in Blizzard's UI that throw Lua errors (or a BugSack alert) in normal play. Each
-fix changes nothing unless the error would happen.
+Fixes bugs in Blizzard's UI that you meet in normal play. Each fix changes nothing unless the
+bug would happen.
 
+- **The recipe list jumped to the top while you searched**: with text in the profession
+  window's search box, every list update sent you back to the top. Now it stays where you
+  scrolled
 - **Create Auction on trade goods posted nothing**: now the auction is created. The error
   was `Blizzard_AuctionHouseSellFrame.lua:477: attempt to compare nil with number`
 - **Clicking an auction house result too early gave an error**: now that click does
@@ -24,7 +27,7 @@ fix changes nothing unless the error would happen.
 ![Auction house results, the mouse on a result still loading: before, a Lua error; with Meio
 Fixes, nothing happens](docs/browse.png)
 
-No settings. `/meiofixes` shows how many errors each fix stopped, this session and in all.
+No settings. `/meiofixes` shows what each fix stopped, this session and in all.
 
 ## Install
 

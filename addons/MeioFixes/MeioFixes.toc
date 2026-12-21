@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: MeioFixes
-## Notes: Stops Blizzard UI errors: clicking an auction before it loads, posting a trade good, the profession window after a talent change
-## Version: 1.1.0
+## Notes: Fixes Blizzard UI bugs: the recipe list jumping to the top during a search, errors from clicking an auction before it loads, posting a trade good, the profession window after a talent change
+## Version: 1.2.0
 ## Author: MeioNeiz
 ## X-Website: https://github.com/MeioNeiz/MeioFixes
 ## X-License: MIT
