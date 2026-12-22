@@ -1,6 +1,6 @@
 {
   "title": "Meio Fixes",
-  "summary": "Stops Lua errors in Blizzard's auction house; Create Auction works on trade goods.",
+  "summary": "Fixes Blizzard bugs: auction house Lua errors, failed Create Auction, jumping recipe list.",
   "cfCategory": "Auction & Economy",
   "cfExtra": [
     "Professions"
